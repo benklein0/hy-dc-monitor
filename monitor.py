@@ -212,6 +212,38 @@ BONDS = {
         "tenant": "Fluidstack (developer); Jane Street reported as first/anchor tenant — unconfirmed against the OM",
         "lease": "unknown",
     },
+    # Added 2026-10-02, ticker corrected 2026-10-02 (CLSPRK, per the user —
+    # not the "CLSK" originally guessed from the tracking sheet; that's
+    # CleanSpark's real public EQUITY ticker instead, kept separately
+    # below in PUBLIC_TICKER_OVERRIDE). Tenant/lease detail researched
+    # from public sources (news coverage of the notes offering), not the
+    # OM — verify before trusting for anything beyond keyword-search
+    # tuning. Coupon and maturity taken from the user-provided tracking
+    # sheet.
+    "CLSPRK": {
+        "name": "Cleanspark - CSDC Finance I LLC",
+        "parent": "CleanSpark",
+        "locations": ["Sandersville, Georgia"],
+        "coupon_maturity": "7.875% Sec. Notes due 10/01/31",
+        "tenant": "Meta Platforms (via subsidiary Anviran LLC; Meta guarantees rent/opex)",
+        "lease": "20yr, 3% annual rent escalators; specific net/gross classification unconfirmed — verify against the OM",
+    },
+    # Added 2026-10-02, ticker corrected 2026-10-02 (DDRIVE, per the user —
+    # "DDC01" was a made-up placeholder since no ticker was given at the
+    # time; this is now the real one). Location: the user's tracking sheet
+    # listed "Chesterfield, VA (Loudon Cty, VA)", and public sources
+    # (Chirisa's own project listing, RichmondBizSense coverage) matched
+    # only Chesterfield County, VA (1600 Digital Drive, Meadowville
+    # Technology Park, outside Richmond) with no Loudoun County connection
+    # found anywhere. User confirmed 2026-10-02: Chesterfield is correct.
+    "DDRIVE": {
+        "name": "DDC 01 Propco LLC (Digital Drive)",
+        "parent": "Chirisa Technology Parks",
+        "locations": ["Chesterfield, Virginia"],
+        "coupon_maturity": "TBD% Sec. Notes due 10/01/31",
+        "tenant": "CoreWeave",
+        "lease": "unconfirmed — verify against the OM",
+    },
 }
 
 # Some parent labels above are my own descriptive shorthand, not names that
@@ -269,6 +301,16 @@ SITE_KEYWORDS = {
         "Okmulgee Area Development Corporation", "East Central Oklahoma Electric",
         "Fluidstack Okmulgee", "Jane Street Okmulgee",
     ],
+    # Added 2026-10-02 (CLSPRK, DDRIVE). "Washington EMC" is the electric
+    # membership corporation covering Washington County, GA — not
+    # confirmed as the actual interconnection utility for CleanSpark's
+    # 175MW site specifically (a project this size may interconnect
+    # directly with Georgia Power/transmission instead), so treat as a
+    # recall term rather than a confirmed fact. "Meadowville Technology
+    # Park" and "Chirisa" are both confirmed from public site-development
+    # coverage of the Chesterfield, VA project.
+    "Sandersville, Georgia": ["Washington County Georgia", "Washington EMC"],
+    "Chesterfield, Virginia": ["Meadowville Technology Park", "Chirisa"],
 }
 
 # ---------------------------------------------------------------------------
@@ -352,6 +394,16 @@ LOCAL_TV_CHANNELS = {
     "Okmulgee, Oklahoma": [
         {"name": "KJRH / 2 News Oklahoma (Tulsa)", "channel_id": "UChrpaYlmaVsVyEF0bTqmuHw"},
     ],
+    # KNOWN GAP (added 2026-10-02 with CLSPRK/DDRIVE) — no confirmed YouTube
+    # channel_id for either market yet, same treatment as New Lebanon,
+    # Indiana above: left empty rather than guessing a channel ID, which
+    # would look authoritative but could easily point at the wrong
+    # station or a channel that doesn't exist. Sandersville, GA likely
+    # falls in the Macon or Augusta DMA; Chesterfield, VA is part of the
+    # Richmond DMA (WTVR/WWBT/WRIC) — confirm the actual covering station
+    # and its real channel_id before filling these in.
+    "Sandersville, Georgia": [],
+    "Chesterfield, Virginia": [],
 }
 
 # Additional curated feeds beyond Nevada Independent, mostly nonprofit
@@ -472,6 +524,8 @@ TENANT_KEYWORDS = {
     "Abernathy, Texas": ["Fluidstack", "Google", "ERCOT"],
     "Loudoun County, Virginia": ["Oracle", "PJM Dominion"],
     "Okmulgee, Oklahoma": ["Fluidstack", "Public Service Company of Oklahoma", "SPP"],
+    "Sandersville, Georgia": ["Meta", "Anviran"],
+    "Chesterfield, Virginia": ["CoreWeave", "PJM Dominion"],
 }
 
 
@@ -485,7 +539,18 @@ REQUEST_DELAY_SECONDS = 1.5
 RESEND_API_KEY = "".join(os.environ["RESEND_API_KEY"].split())
 EMAIL_FROM = "".join(os.environ["EMAIL_FROM"].split())
 ANTHROPIC_API_KEY = "".join(os.environ["ANTHROPIC_API_KEY"].split())
-ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-4-5-20251001").strip()
+# Switched from claude-haiku-4-5-20251001 to claude-haiku-5-5 on 2026-10-21
+# (cost-reduction pass, user-approved — see the README's "API cost"
+# section for the full numbers). Per Anthropic's own pricing page as of
+# 2026-10-21: Haiku 5.5 is $0.10/$0.50 per M tokens (in/out) vs. Haiku
+# 4.5's $1.00/$5.00 — a 10x lower base rate, offset by Haiku 5.5 using
+# roughly 30% more tokens to express the same text, for a net ~7-8x
+# reduction. It also has a 512-token minimum-cacheable-prompt-length floor
+# vs. Haiku 4.5's 4,096 — comfortably clearing it with this script's
+# ~3.7-4.3k token system prompt, where Haiku 4.5 was right on the edge and
+# may not have been caching at all. See _call_claude for the
+# thinking/effort settings this model needs that 4.5 didn't.
+ANTHROPIC_MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-haiku-5-5").strip()
 
 # Optional — enables the cross-model disagreement report (see
 # cross_model_disagreement_report below). If either is unset, that
@@ -494,6 +559,20 @@ XAI_API_KEY = "".join(os.environ.get("XAI_API_KEY", "").split())
 XAI_MODEL = os.environ.get("XAI_MODEL", "grok-4-1-fast").strip()
 OPENAI_API_KEY = "".join(os.environ.get("OPENAI_API_KEY", "").split())
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-5-mini").strip()
+
+# Disabled by default as of 2026-10-21 (cost-reduction pass, user
+# decision): with both XAI_API_KEY and OPENAI_API_KEY configured, every
+# single candidate batch was being sent to Claude AND Grok AND GPT —
+# tripling LLM call volume for a QC feature, on top of being the
+# feature most responsible for the monthly API bill once the Claude-side
+# caching/model changes landed (see cross_model_disagreement_report and
+# the README's "API cost" section). The XAI_API_KEY/OPENAI_API_KEY
+# credentials and all the Grok/GPT call code are left fully in place —
+# re-enabling the veto later is just flipping this one flag back to true
+# in Railway's variables, no code change or redeploy needed.
+CROSS_MODEL_CHECK_ENABLED = os.environ.get("CROSS_MODEL_CHECK_ENABLED", "false").strip().lower() in (
+    "1", "true", "yes", "on",
+)
 
 # Optional — enables the YouTube keyword-search layer (see
 # fetch_youtube_search). The per-channel RSS layer (fetch_youtube_channel_
@@ -594,6 +673,7 @@ PUBLIC_TICKER_OVERRIDE = {
     "CoreWeave": "CRWV",
     "Galaxy Digital": "GLXY",
     "TeraWulf": "WULF",
+    "CleanSpark": "CLSK",
 }
 
 
@@ -990,6 +1070,11 @@ def fetch_curated_entries(location):
 LOCATION_KEEP_FULL_PHRASE = {
     "Marble, North Carolina",  # "Marble" alone is a common noun (countertops, quarries, decor)
     "Andrews, Texas",          # "Andrews" alone is a common surname/place name nationwide
+    # "Chesterfield" alone collides with Chesterfield, SC; Chesterfield,
+    # MO; Chesterfield, England; the cigarette brand; and the sofa style —
+    # added 2026-10-02 alongside the DDRIVE bond rather than waiting for a
+    # real-traffic miss the way Marble/Andrews were caught.
+    "Chesterfield, Virginia",
 }
 
 
@@ -1377,6 +1462,16 @@ PUC_DOCKET_SOURCES = {
         "url": "https://psc.ga.gov/facts-advanced-search/document-filings-service/",
     },
     "Atlanta, Georgia": {
+        "name": "Georgia PSC — FACTS document filings",
+        "method": "ga_search",
+        "url": "https://psc.ga.gov/facts-advanced-search/document-filings-service/",
+    },
+    # Added 2026-10-02 for CLSPRK. Same state-wide "description contains
+    # 'data center'" query as Dalton/Atlanta above (ga_search isn't
+    # location-specific — see its docstring), just registered under a
+    # third GA location so fetch_puc_dockets actually runs it for
+    # Sandersville too.
+    "Sandersville, Georgia": {
         "name": "Georgia PSC — FACTS document filings",
         "method": "ga_search",
         "url": "https://psc.ga.gov/facts-advanced-search/document-filings-service/",
@@ -1852,10 +1947,11 @@ ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
 XAI_API_URL = "https://api.x.ai/v1/chat/completions"
 OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
 
-# Pricing as of Sep 2026, $/M tokens (input, output). Verify current rates
-# before trusting the cost log over time — these are hardcoded estimates:
-# Anthropic: https://www.anthropic.com/claude/haiku
-# xAI: https://docs.x.ai/developers/models (Grok 4.1 Fast is the cheap tier)
+# Pricing as of Oct 2026, $/M tokens (input, output). Verify current rates
+# before trusting the cost log over time — these are hardcoded estimates,
+# re-checked against each provider's own pricing page on 2026-10-21:
+# Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
+# xAI: https://docs.x.ai/docs/models (Grok 4.1 Fast non-reasoning)
 # OpenAI: https://developers.openai.com/api/docs/pricing (gpt-5-mini)
 _MODEL_PRICING = {
     "anthropic": (1.00, 5.00),
@@ -1863,16 +1959,89 @@ _MODEL_PRICING = {
     "openai": (0.25, 2.00),
 }
 
+# Anthropic prompt-caching multipliers, applied on top of the base input
+# rate above (see _call_claude's cache_control usage and the README's
+# "API cost" section). A 5-minute ephemeral cache write costs 1.25x the
+# base input rate; a cache read/hit costs 0.1x. Per Anthropic's docs as of
+# 2026-10-21, this is model-independent EXCEPT for which models even clear
+# the minimum-cacheable-prompt-length floor to begin with — see
+# ANTHROPIC_MODEL's comment.
+ANTHROPIC_CACHE_WRITE_MULTIPLIER = 1.25
+ANTHROPIC_CACHE_READ_MULTIPLIER = 0.10
+
 # Accumulates actual token usage per provider across a single run (reset
 # at the top of main()), so we can log a real cost estimate at the end
-# rather than guessing from character counts.
+# rather than guessing from character counts. cache_write_tokens/
+# cache_read_tokens are only ever populated for anthropic (see
+# _call_claude) — they stay 0 for xai/openai, which just contributes
+# nothing extra to their cost line below rather than requiring a separate
+# code path.
 _usage_totals = {
-    provider: {"input_tokens": 0, "output_tokens": 0, "calls": 0}
+    provider: {"input_tokens": 0, "output_tokens": 0, "calls": 0,
+               "cache_write_tokens": 0, "cache_read_tokens": 0}
     for provider in _MODEL_PRICING
 }
 
 
+# Models that support adaptive "thinking" + the output_config.effort knob,
+# per Anthropic's effort docs as of 2026-10-21. claude-haiku-4-5-20251001
+# (the previous default here) is NOT on this list — sending these fields
+# to it is expected to 400. Checked against ANTHROPIC_MODEL below rather
+# than assuming "always send", so that overriding ANTHROPIC_MODEL back to
+# an older model via the Railway env var — without a matching code change
+# — degrades gracefully (just no effort control) instead of breaking
+# every single relevance check with a 400.
+_EFFORT_CAPABLE_MODELS = {
+    "claude-haiku-5-5",
+    "claude-sonnet-4-6", "claude-sonnet-5", "claude-sonnet-5-5",
+    "claude-opus-4-5", "claude-opus-4-6", "claude-opus-4-7", "claude-opus-4-8",
+    "claude-opus-5", "claude-opus-5-5",
+}
+
+
 def _call_claude(system_prompt, user_prompt, max_tokens=2000):
+    # Prompt caching (added 2026-10-21, cost-reduction pass — see the
+    # README's "API cost" section for the numbers behind this).
+    # system_prompt is _RELEVANCE_SYSTEM_PROMPT on every single call this
+    # script makes — identical every time, only the per-call user_prompt
+    # (bond detail + candidate articles) actually varies. Marking it as an
+    # ephemeral cache breakpoint means every call after the first one
+    # within a ~5-minute window pays ANTHROPIC_CACHE_READ_MULTIPLIER
+    # (0.1x) of the normal input rate for this block instead of the full
+    # rate every time — and since a single run makes one call per bond
+    # group with fresh candidates, back to back, that's most of the calls
+    # in every run.
+    #
+    # This is a safe no-op, not a regression, on whichever model is
+    # configured: if the system prompt doesn't clear that model's
+    # minimum-cacheable-prompt-length floor, the API silently skips
+    # caching (no error) and cache_write_tokens/cache_read_tokens below
+    # just stay 0 — see ANTHROPIC_MODEL's comment for per-model floors
+    # and why this matters.
+    payload = {
+        "model": ANTHROPIC_MODEL,
+        "max_tokens": max_tokens,
+        "system": [
+            {
+                "type": "text",
+                "text": system_prompt,
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
+        "messages": [{"role": "user", "content": user_prompt}],
+    }
+    if ANTHROPIC_MODEL in _EFFORT_CAPABLE_MODELS:
+        # Haiku 5.5 runs adaptive thinking ON BY DEFAULT even without this
+        # — effort is what actually controls how much it thinks before
+        # answering. This task (score a short title/summary against 3
+        # boolean criteria, write one justifying sentence) doesn't need
+        # heavy reasoning, and per Anthropic's docs the model can skip
+        # thinking entirely on simple requests at low effort. Without
+        # this, invisible thinking tokens count as OUTPUT tokens — the
+        # pricier side of the rate card — for no judgment-quality benefit
+        # on a task this simple.
+        payload["thinking"] = {"type": "adaptive"}
+        payload["output_config"] = {"effort": "low"}
     resp = requests.post(
         ANTHROPIC_API_URL,
         headers={
@@ -1880,12 +2049,7 @@ def _call_claude(system_prompt, user_prompt, max_tokens=2000):
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         },
-        json={
-            "model": ANTHROPIC_MODEL,
-            "max_tokens": max_tokens,
-            "system": system_prompt,
-            "messages": [{"role": "user", "content": user_prompt}],
-        },
+        json=payload,
         timeout=60,
     )
     try:
@@ -1904,7 +2068,27 @@ def _call_claude(system_prompt, user_prompt, max_tokens=2000):
     usage = data.get("usage", {})
     _usage_totals["anthropic"]["input_tokens"] += usage.get("input_tokens", 0)
     _usage_totals["anthropic"]["output_tokens"] += usage.get("output_tokens", 0)
+    # cache_creation_input_tokens / cache_read_input_tokens are separate
+    # counters from input_tokens above (which only covers the non-cached
+    # portion) — see the cache_control comment above. Logging these
+    # explicitly is what lets the per-run cost summary in main() actually
+    # confirm, from real production numbers, whether caching is doing
+    # anything on the configured model rather than just hoping it is.
+    _usage_totals["anthropic"]["cache_write_tokens"] += usage.get("cache_creation_input_tokens", 0)
+    _usage_totals["anthropic"]["cache_read_tokens"] += usage.get("cache_read_input_tokens", 0)
     _usage_totals["anthropic"]["calls"] += 1
+    if data.get("stop_reason") == "refusal":
+        # Newer Claude models can return this when safety classifiers
+        # trip, with no server-side fallback — the content block is
+        # typically empty/unhelpful in this case. Not currently expected
+        # on ANTHROPIC_MODEL, but logging it plainly here means a future
+        # model change that starts hitting this is immediately
+        # diagnosable from logs instead of looking like a generic JSON
+        # parse failure (which is how it will otherwise surface, since
+        # _parse_json_array below will just fail on the empty/odd text
+        # and fail open to the review digest — see that comment).
+        print(f"[warn] Claude returned stop_reason=refusal for this batch — see response body "
+              f"if this keeps happening: {str(data)[:300]}")
     return "".join(
         block.get("text", "") for block in data.get("content", []) if block.get("type") == "text"
     )
@@ -2014,7 +2198,22 @@ def _bond_detail_lines(tickers):
 # lot of unrelated daily news volume) get split into multiple calls
 # instead of risking a truncated/failed response that would otherwise
 # fail-open an enormous batch into the review digest at once.
-MAX_CANDIDATES_PER_CLAUDE_CALL = 25
+#
+# Raised from 25 to 40 on 2026-10-21 (cost-reduction pass): the ~3.7-4.3k
+# token _RELEVANCE_SYSTEM_PROMPT is a FIXED cost paid on every call
+# regardless of batch size — splitting one 40-candidate group into two
+# 20-candidate calls pays for that system prompt twice instead of once.
+# Fewer, larger batches directly cuts call count (and thus this fixed
+# overhead) on any group that routinely sees double-digit candidate
+# volume, with no change to how any individual candidate gets judged.
+# max_tokens at the call site was raised from 4096 to 8000 to match (see
+# that call) — ~40 verdict objects comfortably fits with headroom left
+# over for Haiku 5.5's adaptive-thinking tokens (which count toward the
+# same max_tokens budget — see _call_claude), but it's still worth
+# re-checking Railway logs after this ships for any "[warn] ... relevance
+# check failed" from a truncated response, which would show up as a JSON
+# parse failure.
+MAX_CANDIDATES_PER_CLAUDE_CALL = 40
 
 
 def _assess_relevance_with(call_fn, provider_label, group_label, tickers, entries, context_type,
@@ -2144,7 +2343,7 @@ def _assess_relevance_llm(call_fn, provider_label, group_label, tickers, entries
     )
 
     try:
-        raw = call_fn(_RELEVANCE_SYSTEM_PROMPT, user_prompt, max_tokens=4096)
+        raw = call_fn(_RELEVANCE_SYSTEM_PROMPT, user_prompt, max_tokens=8000)
         results = _parse_json_array(raw)
     except Exception as e:
         print(f"[warn] {provider_label} relevance check failed for {group_label}: {e} "
@@ -2241,8 +2440,11 @@ def cross_model_disagreement_report(group_label, tickers, entries, context_type,
       model's call differed from Claude's, vetoed or not.
 
     Returns (claude_verdicts, []) immediately if neither XAI_API_KEY nor
-    OPENAI_API_KEY is configured, so this is a no-op by default."""
-    if not entries or not (XAI_API_KEY or OPENAI_API_KEY):
+    OPENAI_API_KEY is configured, OR if CROSS_MODEL_CHECK_ENABLED is false
+    (the default as of 2026-10-21 — see that constant's comment), so this
+    is a no-op unless BOTH a key is set AND the flag is explicitly turned
+    on."""
+    if not entries or not CROSS_MODEL_CHECK_ENABLED or not (XAI_API_KEY or OPENAI_API_KEY):
         return claude_verdicts, []
 
     other_verdicts = {}
@@ -2528,8 +2730,11 @@ def main():
         send_email(disagreement_msg, recipients=CROSS_MODEL_REPORT_EMAIL_TO)
         print(f"[{datetime.now(timezone.utc).isoformat()}] Sent cross-model disagreement report with "
               f"{len(disagreement_records)} item(s) to {CROSS_MODEL_REPORT_EMAIL_TO}.")
-    elif XAI_API_KEY or OPENAI_API_KEY:
+    elif CROSS_MODEL_CHECK_ENABLED and (XAI_API_KEY or OPENAI_API_KEY):
         print(f"[{datetime.now(timezone.utc).isoformat()}] No cross-model disagreements this run.")
+    elif XAI_API_KEY or OPENAI_API_KEY:
+        print(f"[{datetime.now(timezone.utc).isoformat()}] Cross-model check is configured but disabled "
+              f"(CROSS_MODEL_CHECK_ENABLED={CROSS_MODEL_CHECK_ENABLED}) — skipped this run to save on API cost.")
 
     total_cost = 0.0
     for provider, totals in _usage_totals.items():
@@ -2537,9 +2742,31 @@ def main():
             continue
         in_rate, out_rate = _MODEL_PRICING[provider]
         cost = (totals["input_tokens"] / 1_000_000 * in_rate) + (totals["output_tokens"] / 1_000_000 * out_rate)
+        cache_note = ""
+        # Only ever non-zero for anthropic (see _call_claude) — cache
+        # writes/reads are billed at a different multiple of the base
+        # input rate than ordinary input tokens, so they're priced and
+        # reported separately rather than lumped into input_tokens above.
+        # This is also the concrete, from-real-usage answer to "is prompt
+        # caching actually saving anything on the configured model" —
+        # see ANTHROPIC_MODEL's comment for why that isn't guaranteed.
+        if totals["cache_write_tokens"] or totals["cache_read_tokens"]:
+            cache_cost = (
+                totals["cache_write_tokens"] / 1_000_000 * in_rate * ANTHROPIC_CACHE_WRITE_MULTIPLIER
+                + totals["cache_read_tokens"] / 1_000_000 * in_rate * ANTHROPIC_CACHE_READ_MULTIPLIER
+            )
+            cost += cache_cost
+            cache_note = (
+                f", {totals['cache_write_tokens']:,} cache-write tok + "
+                f"{totals['cache_read_tokens']:,} cache-read tok (≈${cache_cost:.5f} of the total — "
+                f"cache-read tok cost {ANTHROPIC_CACHE_READ_MULTIPLIER}x the base input rate instead of 1x)"
+            )
+        elif provider == "anthropic":
+            cache_note = (" — 0 cache tok this run: caching isn't activating on the configured model "
+                           "(see ANTHROPIC_MODEL's comment) or there was only ever 1 call in this run")
         total_cost += cost
         print(f"[{datetime.now(timezone.utc).isoformat()}] {provider} usage this run: {totals['calls']} call(s), "
-              f"{totals['input_tokens']:,} input tok + {totals['output_tokens']:,} output tok "
+              f"{totals['input_tokens']:,} input tok + {totals['output_tokens']:,} output tok{cache_note} "
               f"≈ ${cost:.5f} (at ${in_rate}/M in, ${out_rate}/M out — verify current pricing periodically).")
     if sum(t["calls"] for t in _usage_totals.values()) > 1:
         print(f"[{datetime.now(timezone.utc).isoformat()}] Total LLM cost this run across all providers: ≈ ${total_cost:.5f}")

@@ -35,12 +35,26 @@ frequently the more decision-relevant signal.
 | FLASHC | TeraWulf/Fluidstack JV - Flash Compute LLC | TeraWulf | Abernathy, TX |
 | YNDRDC | Yondr Group - Yondr JK 1, LLC | Yondr Group | Loudoun County, VA |
 | ZENARC | Zenith Arc LLC | Zenith Arc | Okmulgee, OK |
+| CLSPRK | Cleanspark - CSDC Finance I LLC | CleanSpark | Sandersville, GA |
+| DDRIVE | DDC 01 Propco LLC (Digital Drive) | Chirisa Technology Parks | Chesterfield, VA |
 
 To add/remove bonds or fix a location, edit the `BONDS` dict at the top of
-`monitor.py`. `ZENARC` is a placeholder ticker (no real bond ticker is known
-yet) and its tenant field is a best guess from public sources (project
-website, city government page) rather than the offering memo — see the
-comment on the `BONDS` entry before treating it as confirmed.
+`monitor.py`. `ZENARC` is a placeholder ticker (no real bond ticker is
+known yet) and its tenant field is a best guess from public sources
+(project website, city government page) rather than the offering memo —
+see the comment on the `BONDS` entry before treating it as confirmed.
+
+**CLSPRK/DDRIVE still have one open gap**: both were added 2026-10-02 from
+a tracking-sheet screenshot plus public-source research (their tenant and
+lease fields are not from the OM). DDRIVE's site was listed on the sheet
+as "Chesterfield, VA (Loudoun Cty, VA)"; public sources (Chirisa's own
+project listing, RichmondBizSense) only turned up Chesterfield County,
+with no Loudoun County connection at all, and the user confirmed
+2026-10-02 that Chesterfield is correct — that part is settled. Still
+open: neither bond has a confirmed YouTube channel for its local-TV layer
+yet (see `LOCAL_TV_CHANNELS` in `monitor.py`) — Sandersville's DMA (Macon
+vs. Augusta) wasn't pinned down, so that layer is simply off for both
+until someone confirms the right channel.
 
 ## How it works
 
@@ -333,8 +347,9 @@ Three layers of search, all feeding into a "Local / Site News" section:
    fail-open note further down for why the main alert specifically is
    protected from this).
 
-8. **Cross-model disagreement report and veto (optional)** — off by
-   default. If `XAI_API_KEY` and/or `OPENAI_API_KEY` are set, every
+8. **Cross-model disagreement report and veto (optional)** — disabled by
+   default as of 2026-10-21 (see the "API cost" section below for why).
+   When enabled, if `XAI_API_KEY` and/or `OPENAI_API_KEY` are set, every
    candidate batch that Claude assesses is also sent to Grok and/or GPT
    using the identical prompt and schema
    (`cross_model_disagreement_report`).
@@ -359,8 +374,17 @@ Three layers of search, all feeding into a "Local / Site News" section:
    Claude's — vetoed or not — shows up in a third email, recipients set
    via `CROSS_MODEL_REPORT_EMAIL_TO` (defaults to `REVIEW_EMAIL_TO`),
    only sent when there's at least one actual disagreement, with vetoed
-   items clearly tagged. Leave both keys unset to skip this feature
-   entirely — nothing else about the pipeline changes.
+   items clearly tagged. Leave both keys unset, OR leave
+   `CROSS_MODEL_CHECK_ENABLED` at its default `false`, to skip this
+   feature entirely — nothing else about the pipeline changes.
+
+   **Why a separate enable flag instead of just the two API keys**: as of
+   2026-10-21, `XAI_API_KEY`/`OPENAI_API_KEY` stay configured in
+   production (so the credentials and code are ready to go), but
+   `CROSS_MODEL_CHECK_ENABLED` defaults to `false` — meaning the keys
+   being set no longer by itself triggers the extra Grok+GPT calls. See
+   "API cost" below for why this was turned off and how to turn it back
+   on.
 
    Grok/GPT calls retry once after a 5s pause on a `429` (rate limit or
    quota) before giving up — new API accounts on OpenAI in particular
@@ -402,6 +426,92 @@ Three layers of search, all feeding into a "Local / Site News" section:
    Railway deploy logs for that run: the `[warn] Claude relevance check
    failed for ...` line will now include `— response body: ...` with
    Anthropic's actual error message.
+
+## API cost (cost-reduction pass, 2026-10-21)
+
+The bond count has grown over time and the monthly bill got noticed as too
+high. Four changes went in together; the first two are free/safe and
+always on, the other two were explicit trade-offs the user chose.
+
+**1. Prompt caching (`_call_claude`'s `cache_control`, no behavior
+change).** `_RELEVANCE_SYSTEM_PROMPT` (~3.7-4.3k tokens by rough estimate)
+is identical on every single call this script makes — only the per-call
+user prompt (bond detail + candidate articles) actually varies. It's now
+marked as an Anthropic ephemeral cache breakpoint, so every call after the
+first one in a ~5-minute window pays 10% of the normal input rate for
+that block instead of the full rate — and since one run makes one call
+per bond group with fresh candidates, back to back, that covers most
+calls in a typical run. This only actually activates once the system
+prompt clears the *configured model's own* minimum-cacheable-prompt-
+length floor (see point 3) — if it doesn't, this is a safe no-op, not a
+regression: no error, `cache_write_tokens`/`cache_read_tokens` in the
+per-run cost log (below) just stay 0.
+
+**2. Bigger batches (`MAX_CANDIDATES_PER_CLAUDE_CALL`, 25 → 40, no
+behavior change).** The system prompt above is a fixed cost paid on
+*every* call regardless of batch size — splitting one 40-candidate group
+into two 20-candidate calls pays for it twice. Larger batches mean fewer
+calls on any group that sees double-digit candidate volume, with no
+change to how any individual candidate gets judged. `max_tokens` at the
+relevance-check call site went from 4096 → 8000 to match, with extra
+headroom for point 3's thinking tokens.
+
+**3. Switched `ANTHROPIC_MODEL` default from `claude-haiku-4-5-20251001`
+to `claude-haiku-5-5` (user-approved — this is a different model making
+the actual relevant/not-relevant calls on real credit news).** Per
+Anthropic's own pricing page as of 2026-10-21: Haiku 5.5 is $0.10/$0.50
+per M tokens (in/out) vs. Haiku 4.5's $1.00/$5.00 — a 10x lower base
+rate, offset by Haiku 5.5 needing roughly 30% more tokens to express the
+same text, for a net ~7-8x reduction. It also has a 512-token minimum-
+cacheable-prompt-length floor vs. Haiku 4.5's 4,096 — comfortably
+clearing it with this script's system prompt, where Haiku 4.5 was right
+on the edge and may not have been caching at all.
+
+Haiku 5.5 runs adaptive "thinking" on by default even when the request
+doesn't ask for it, and thinking tokens count as billed *output* tokens
+(the pricier side of the rate card) even though the response's visible
+`thinking` block is empty by default (summary-only). `_call_claude` now
+sends `"thinking": {"type": "adaptive"}` and `"output_config": {"effort":
+"low"}` for any model in `_EFFORT_CAPABLE_MODELS` — this task (score a
+title/summary against 3 booleans, write one justifying sentence) doesn't
+need heavy reasoning, and at low effort the model can skip thinking
+entirely on simple requests. These two fields are **only** sent when
+`ANTHROPIC_MODEL` is in `_EFFORT_CAPABLE_MODELS` (Haiku 4.5 isn't on that
+list and is expected to 400 if sent them) — so overriding `ANTHROPIC_MODEL`
+back to an older model via the Railway env var, without a matching code
+change, degrades gracefully instead of breaking every relevance check.
+
+Haiku 5.5 also has a few other breaking changes versus 4.5 (no legacy
+`thinking.budget_tokens`, no `temperature`/`top_p`/`top_k`, no assistant
+message prefill, a `stop_reason: "refusal"` with no server-side fallback)
+— none of them affect this script, since it never used any of those
+(single-shot call, no multi-turn prefill, no sampling params). The
+`refusal` case is now logged explicitly in `_call_claude` if it ever
+happens, rather than just looking like a generic JSON-parse failure in
+the logs.
+
+**4. Disabled the cross-model veto by default
+(`CROSS_MODEL_CHECK_ENABLED`, user-chosen trade-off).** With both
+`XAI_API_KEY` and `OPENAI_API_KEY` configured, every single candidate
+batch was being sent to Claude AND Grok AND GPT — tripling LLM call
+volume for the QC feature described in point 8 above, on top of being
+whatever's left as the biggest cost driver once points 1-3 land (Grok and
+GPT's own per-token rates aren't touched by any of this — $0.20/$0.50 for
+Grok 4.1 Fast, $0.25/$2.00 for GPT-5-mini, both verified against their
+own pricing pages as of 2026-10-21). The credentials and all the Grok/GPT
+call code are left fully in place; `CROSS_MODEL_CHECK_ENABLED=true` in
+Railway's variables re-enables the veto with no code change or redeploy.
+
+**Checking the real numbers**: every run already logs per-provider token
+counts and an estimated cost at the end (`_usage_totals`/`_MODEL_PRICING`
+in `monitor.py`) — this now also breaks out `cache_write_tokens`/
+`cache_read_tokens` specifically for Anthropic, so a Railway log line
+like `anthropic usage this run: 14 call(s), 1,200 input tok + 900 output
+tok, 3,900 cache-write tok + 46,800 cache-read tok (≈$0.00705 of the
+total) ≈ $0.01250` is the actual, verifiable answer to "is caching doing
+anything" — not a guess. All per-token prices above were checked against
+each provider's own pricing documentation on 2026-10-21; re-verify them
+periodically, same as the existing code comments already ask.
 
 9. **YouTube — local TV + video search (added 2026-09-09, promoted to the
    main alert 2026-09-16)** — two more candidate sources, local-site-level

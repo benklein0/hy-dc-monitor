@@ -250,9 +250,48 @@ BONDS = {
 # actually appear in news articles (e.g. nobody writes "Tract / Fleet Data
 # Centers" verbatim). For those, override the corporate search query with
 # terms that actually match real coverage.
+#
+# "CoreWeave" added 2026-10-22 for a different reason — not a name
+# mismatch, but volume. CoreWeave (the CRWV bond's own issuer, locations:
+# [] — see BONDS; "41 datacenters, too diffuse to search geographically")
+# is one of the most heavily-covered public names in the sector: a bare
+# `"CoreWeave"` search (what this would otherwise default to, same as
+# every other parent) returns a flood of equity-analyst notes, stock-move
+# commentary, and general hyperscaler-deal coverage, almost none of it
+# genuinely new information about THIS bond's own economics — unlike a
+# private-issuer parent, there's no shortage of public coverage on
+# CoreWeave to begin with, so this search doesn't need to be a broad
+# recall net the way it does for, say, Chirisa Technology Parks. Narrowed
+# to only fire on terms that plausibly tie to the UNSECURED NOTES'
+# specific credit profile (ratings, debt/covenant/default/restructuring
+# events, SEC filings, litigation against the entity, financing-vehicle/
+# SPV-level disclosures) rather than the company in general. This is a
+# precision/recall trade made deliberately for this one name — see the
+# README's "CoreWeave noise" section for the reasoning and what it gives
+# up.
 CORPORATE_SEARCH_OVERRIDES = {
     "Tract / Fleet Data Centers": '("Tract Capital" OR (Tract AND (data center OR Nevada OR Storey)))',
     "Next Frontier / Fluidstack JV": '("Next Frontier Data Centers" OR Fluidstack)',
+    "CoreWeave": (
+        '"CoreWeave" ("credit rating" OR downgrade OR upgrade OR default OR '
+        "covenant OR bankruptcy OR restructuring OR refinance OR refinancing OR "
+        '"special purpose vehicle" OR SPV OR "financing vehicle" OR '
+        '"unsecured notes" OR "9.00%" OR "10-Q" OR "10-K" OR "8-K" OR '
+        "lawsuit OR sues OR sued OR litigation OR \"going concern\" OR "
+        '"credit facility")'
+    ),
+}
+
+# Mirrors RAW_LOCATION_SEARCH_EXCLUDE below, but for fetch_raw_ticker_news
+# (the ungated bare-ticker-symbol backstop search) — same reasoning as the
+# CORPORATE_SEARCH_OVERRIDES["CoreWeave"] comment just above: a name this
+# heavily covered doesn't need an ungated recall backstop on top of an
+# already-ungated bare-name search, it needs LESS volume, not a second
+# unfiltered source of it. "CRWV" alone pulls in the same equity/analyst
+# noise as the bare "CoreWeave" search did before the override above, just
+# via the ticker symbol instead of the name.
+RAW_TICKER_SEARCH_EXCLUDE = {
+    "CoreWeave",
 }
 
 # Site-specific proper nouns (utility companies, project/campus nicknames,
@@ -1022,7 +1061,28 @@ def fetch_site_specific_news(location):
 # more specific identifying term, so a bare county/city name isn't
 # sufficient on its own (avoids false positives like local sports
 # coverage that happens to mention the county name).
-_CURATED_ANCHOR_TERMS = ["data center", "datacenter", "compute", "hyperscale"]
+#
+# Changed 2026-10-22 from a hardcoded 4-word list (["data center",
+# "datacenter", "compute", "hyperscale"]) to just reusing BASE_LOCAL_TERMS
+# (+ compute/hyperscale) — a real miss made this an easy call: a Nevada
+# Independent article on NV Energy's Greenlink West transmission line
+# being paused after a Paiute tribal burial-site dispute near Yerington
+# (https://thenevadaindependent.com/article/paiutes-protest-nv-energy-
+# project-for-cutting-through-burial-sites-triggering-pause, 2026-10-20)
+# never once says "data center" — it's framed purely as a grid/utility
+# story — but it does say "grid," and it matched the curated feed's own
+# "nv energy" specific-term just fine. The feed's has_anchor check (the
+# narrow 4-word list) is what silently dropped it anyway, even though
+# fetch_local_news/fetch_site_specific_news's own anchor (BASE_LOCAL_TERMS)
+# already covers exactly this case ("grid", "interconnection", "utility").
+# Having two separately-maintained anchor lists for what's conceptually
+# the same gate — "is this about site-relevant infrastructure/permitting/
+# utility matters" — was the bug: they'd silently drifted out of sync.
+# This is now the single list both layers share, so a future addition to
+# BASE_LOCAL_TERMS (e.g. the 2026-09-08 "floodplain" fix for a ZENARC
+# floodplain-permit miss) automatically widens the curated-feed gate too,
+# instead of needing a second, easily-forgotten edit here.
+_CURATED_ANCHOR_TERMS = BASE_LOCAL_TERMS + ["compute", "hyperscale"]
 
 
 def fetch_curated_entries(location):
@@ -1104,7 +1164,16 @@ def fetch_raw_ticker_news(parent_name):
     where an article doesn't happen to use any of our keyword-search
     vocabulary. Feeds the same downstream dedup + Claude assessment as
     every other layer, so a genuine miss here can still land in the main
-    alert, not just the QC review digest."""
+    alert, not just the QC review digest.
+
+    Skipped entirely for RAW_TICKER_SEARCH_EXCLUDE (added 2026-10-22,
+    currently just CoreWeave) — see that set's comment. For those names,
+    CORPORATE_SEARCH_OVERRIDES already carries a narrower, credit-specific
+    query instead of the normal bare-name default, and adding a second,
+    fully ungated layer on top via the ticker symbol would just reopen
+    the same volume problem that override exists to close."""
+    if parent_name in RAW_TICKER_SEARCH_EXCLUDE:
+        return []
     ticker = PUBLIC_TICKER_OVERRIDE.get(parent_name)
     if not ticker:
         return []
@@ -1916,6 +1985,8 @@ This feed generates two outputs from the same assessment: a STRICT digest (only 
 
 REFERENCE/COMPARISON USAGE: also NOT on_topic — an article whose actual subject is a DIFFERENT company, city, or state, which merely cites this issuer's site or history as a comparison, precedent, or cautionary example for that other subject's own situation (e.g. a story about Maryland weighing its own data-center policy that name-checks Loudoun County, Virginia as a warning of what could happen there). The site named in the bond group above has to be where something is actually happening in the article, not scenery for someone else's story. Mark this on_topic=false even though the location name is a genuine, non-coincidental match — the "specific issuer/site" test in the first sentence of this criterion means the article's subject, not just a place it mentions.
 2. "market_moving": Is it plausibly market-moving or credit-relevant for this bond? On weighting LOCAL vs. CORPORATE: LOCAL/SITE-level news (permitting/zoning votes or reversals, county/planning commission decisions, utility/interconnection disputes or delays, tax abatement votes, litigation tied to the specific site, water/power use disputes, organized local opposition affecting timeline) is very often the single most important, earliest credit signal for this kind of debt — apply a MODERATE bar here: genuine, confirmed site-specific developments count even if modest in scale. For CORPORATE-level news, apply a HIGHER bar: require a clear, specific, stated mechanism tying it to this bond's actual economics (tenant ability-to-pay, issuer financing, ratings, litigation, use-of-proceeds affecting this site). Valuation milestones, funding-round announcements, or "milestone reached" PR that state a headline number WITHOUT a specific stated mechanism connecting it to this bond's cash flows, collateral, or counterparty risk should be market_moving=false — a valuation figure alone doesn't tell you if lease terms or ability-to-pay changed.
+
+WIDELY-COVERED PUBLIC ISSUER/TENANT — HEIGHTENED BAR (added 2026-10-22 after CoreWeave's own CRWV bond generated a high volume of candidates, almost none of it genuinely new information): when the CORPORATE-context issuer or tenant is a well-known, heavily-covered public company (CoreWeave is the concrete example this was written for, flagged by the user directly — general mainstream/analyst coverage of it is exhaustive and tells you nothing this feed needs to add), the normal CORPORATE "higher bar" above isn't high enough on its own. Mark market_moving=false for: ordinary equity-market coverage (stock price moves, analyst ratings/price targets, "stocks to watch" pieces — already covered by criterion 3 below, but doubly true here); general hyperscaler-deal, partnership, or capacity-expansion announcements that don't name a mechanism specific to THIS bond's own instrument; funding rounds, valuation milestones, or "record quarter" PR; and executive/personnel news without a stated financial-control angle. Only mark market_moving=true for something that actually moves THIS specific debt's own credit profile: a ratings action naming the issuer or the notes, a disclosed default/covenant breach/restructuring/bankruptcy signal, litigation naming the issuer or notes specifically (not a generic industry-wide suit it's one of many defendants in), an SEC filing disclosing something new and issuer-specific (not a scheduled routine filing), or a stated loss/gain of a material counterparty/contract that plausibly affects ability-to-pay on THIS instrument. If the issuer's own bond detail above shows "diffuse/many sites (not a single-site bond)" or an unsecured/corporate structure (no single lease/site collateral), that's itself a signal this bar applies — there's no "box in the capital structure" (a specific site, SPV, or financing vehicle) being reported on unless the article actually names one.
 
 METRO-WIDE INCIDENTS: a story about a metro-area-wide event (a storm-related power outage affecting thousands of homes, general regional weather disruption) is not automatically market-moving just because the tracked site sits in that metro. Check whether the article confirms the specific site was actually affected (or the tenant's operations were disrupted) — a "5,000 homes without power" story that never mentions the data center itself is weaker evidence than one that does, especially when the site's power source includes backup generators (check the bond detail above) that would blunt a grid-level outage. Don't assume site impact just from geographic proximity; look for an actual stated connection.
 

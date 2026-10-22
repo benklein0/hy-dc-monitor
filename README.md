@@ -108,7 +108,30 @@ Three layers of search, all feeding into a "Local / Site News" section:
    Illinois, Nevada Independent), filtered by keyword match. This is a
    higher-reliability supplement to Google News search, since smaller
    regional outlets can be slow to surface or rank low in search results —
-   this is what originally caught the NV Energy/Tract lawsuit story.
+   this is what originally caught an earlier NV Energy/Tract lawsuit
+   story.
+
+   **The anchor-term gate here used to be its own, narrower list** —
+   `_CURATED_ANCHOR_TERMS` was hardcoded to just `["data center",
+   "datacenter", "compute", "hyperscale"]`, separate from
+   `BASE_LOCAL_TERMS`'s much broader set (zoning, permit, utility, grid,
+   interconnection, dispute, floodplain, etc.) that `fetch_local_news`/
+   `fetch_site_specific_news` already use. This silently dropped a real
+   article: a Nevada Independent piece on NV Energy's Greenlink West
+   transmission line being paused after a Yerington Paiute tribal
+   burial-site dispute
+   ([thenevadaindependent.com, 2026-10-20](https://thenevadaindependent.com/article/paiutes-protest-nv-energy-project-for-cutting-through-burial-sites-triggering-pause))
+   — relevant background for TRACTC/TRACTD (Storey County's power-grid
+   capacity), caught by the feed's own `"nv energy"` specific-term match,
+   but still silently rejected because the article never says "data
+   center" and the old anchor list required one of those 4 exact words
+   regardless. Fixed 2026-10-22 by just having `_CURATED_ANCHOR_TERMS`
+   reuse `BASE_LOCAL_TERMS` (+ compute/hyperscale) instead of maintaining
+   a second, narrower list that could silently drift out of sync — this
+   also closes the same gap for every OTHER curated feed (Okmulgee/
+   ZENARC's included), not just Nevada's. No evidence of a specific
+   missed Zenith Arc article was found when checked, but the same bug
+   would have affected it identically if one exists.
 5. **Raw, ungated recall search** — every other layer above requires
    co-occurrence with some anchor vocabulary (zoning, utility, lawsuit,
    etc.), which is good for precision but means a genuinely relevant
@@ -512,6 +535,63 @@ total) ≈ $0.01250` is the actual, verifiable answer to "is caching doing
 anything" — not a guess. All per-token prices above were checked against
 each provider's own pricing documentation on 2026-10-21; re-verify them
 periodically, same as the existing code comments already ask.
+
+## CoreWeave noise (2026-10-22)
+
+The CRWV bond (CoreWeave Inc's own 9.00% unsecured notes — `locations: []`,
+"41 datacenters, too diffuse to search geographically," per its `BONDS`
+entry) was generating a high volume of candidates — "way too many links,"
+per the user — almost none of it genuinely new information. The reason:
+CoreWeave is one of the most heavily-covered public names in the sector
+right now, so both of its corporate-level search layers were running
+completely ungated: `fetch_corporate_news` defaulted to a bare `"CoreWeave"`
+search (same treatment every other parent gets) and `fetch_raw_ticker_news`
+additionally ran a bare `"CRWV"` search on top of that — two unfiltered
+nets over a name that generates equity-analyst notes, stock-move
+commentary, and hyperscaler-deal chatter by the dozens, daily.
+
+This is a deliberate precision/recall trade, not a bug fix — unlike a
+private-issuer parent (where the broad default is the right call, since
+there's genuinely no other source of signal), CoreWeave's ordinary
+coverage is already exhaustive, so a broad net here mostly just costs API
+calls (see "API cost" above) without adding recall that matters. Two
+changes:
+
+- **`CORPORATE_SEARCH_OVERRIDES["CoreWeave"]`** now requires a
+  credit-specific term alongside "CoreWeave" — ratings actions, default/
+  covenant/restructuring/bankruptcy language, SEC filing references
+  (10-Q/10-K/8-K), litigation naming the entity, or financing-
+  vehicle/SPV language — instead of the bare-name default every other
+  parent gets.
+- **`RAW_TICKER_SEARCH_EXCLUDE`** (new, mirrors `RAW_LOCATION_SEARCH_EXCLUDE`)
+  skips `fetch_raw_ticker_news` entirely for CoreWeave — the override
+  above already covers the "is this actually new/credit-specific"
+  question; a second, fully ungated backstop on the ticker symbol would
+  just reopen the same hole from a different angle.
+
+A new system-prompt paragraph ("WIDELY-COVERED PUBLIC ISSUER/TENANT —
+HEIGHTENED BAR") backs this up on the judgment side too, for whatever
+still gets through: ordinary equity coverage, hyperscaler-deal
+announcements without a stated mechanism tied to this specific
+instrument, funding-round PR, and personnel news are all `market_moving
+=false` now for a heavily-covered public name, even under the CORPORATE
+"higher bar" that already existed — only a ratings action, default/
+covenant/restructuring signal, entity-specific litigation, a genuinely
+new SEC disclosure, or a stated change to a material counterparty
+relationship clears the bar. This is written to generalize beyond
+CoreWeave specifically (any future heavily-covered public issuer/tenant
+gets the same treatment), though CoreWeave is the concrete, named example
+it was written from.
+
+**What this gives up**: a CoreWeave-specific development that's
+genuinely credit-relevant but described without any of the override's
+listed terms (e.g. a brand-new kind of disclosure nobody's thought to
+word that way yet) could now be missed where the old bare-name search
+would have caught it. Given how exhaustively covered this name already
+is elsewhere, and that this was an explicit, informed trade-off rather
+than an oversight, that's an accepted cost — revisit
+`CORPORATE_SEARCH_OVERRIDES["CoreWeave"]`'s term list if a real miss like
+that turns up.
 
 9. **YouTube — local TV + video search (added 2026-09-09, promoted to the
    main alert 2026-09-16)** — two more candidate sources, local-site-level

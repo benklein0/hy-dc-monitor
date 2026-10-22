@@ -760,6 +760,21 @@ def trim_seen(seen):
 # over MAX_SEEN_AGE_DAYS; corrected 2026-10-02 during a dedup audit.
 RECENTLY_ALERTED_LOOKBACK_DAYS = 21
 
+# Caps the NUMBER of titles _recent_alerted_context/_ledger_recorded_
+# context can return, independent of the time window above. Added
+# 2026-10-22 (cost-reduction pass #3): both functions were bounded only by
+# AGE, not count — for a genuinely newsy bond group, the ledger's 365-day
+# window (LEDGER_CONTEXT_LOOKBACK_DAYS) in particular could accumulate
+# dozens to hundreds of entries over the life of the project, and unlike
+# the system prompt, this context block is NOT cacheable (it's part of
+# the per-call user_prompt, which varies every call) — so it's full-
+# base-rate input tokens, paid again on literally every single relevance
+# check for that group, forever, growing without bound. Most recent N
+# kept (sorted newest-first before truncating) rather than oldest, since
+# a recent near-duplicate is far more likely to be what a new candidate
+# is actually re-reporting than something from 300 days ago.
+CONTEXT_TITLES_MAX = 25
+
 
 def _recent_alerted_context(seen, tag, max_age_days=RECENTLY_ALERTED_LOOKBACK_DAYS):
     """Returns "TITLE — analysis" strings (not just bare titles) for
@@ -767,13 +782,18 @@ def _recent_alerted_context(seen, tag, max_age_days=RECENTLY_ALERTED_LOOKBACK_DA
     reported substance, not just the headline, catches cases where a new
     article's wording gives no obvious hint of overlap with a prior
     headline but reports the same underlying fact — matching purely on
-    title text alone can miss this."""
+    title text alone can miss this. Capped to the CONTEXT_TITLES_MAX most
+    recent entries — see that constant's comment."""
     cutoff = time.time() - max_age_days * 86400
+    candidates = [
+        v for v in seen.values()
+        if v.get("tag") == tag and v.get("strict_relevant") and v.get("title") and v.get("first_seen", 0) > cutoff
+    ]
+    candidates.sort(key=lambda v: v.get("first_seen", 0), reverse=True)
     out = []
-    for v in seen.values():
-        if v.get("tag") == tag and v.get("strict_relevant") and v.get("title") and v.get("first_seen", 0) > cutoff:
-            analysis = v.get("analysis", "")
-            out.append(f"{v['title']} — {analysis}" if analysis else v["title"])
+    for v in candidates[:CONTEXT_TITLES_MAX]:
+        analysis = v.get("analysis", "")
+        out.append(f"{v['title']} — {analysis}" if analysis else v["title"])
     return out
 
 
@@ -803,11 +823,15 @@ def _ledger_recorded_context(ledger, context_type, group_label, max_age_days=LED
     the ledger for this bond group (on_topic AND primary_incremental,
     regardless of whether it reached the main alert), within max_age_days.
     See LEDGER_CONTEXT_LOOKBACK_DAYS above for why this exists alongside
-    _recent_alerted_context rather than replacing it."""
+    _recent_alerted_context rather than replacing it. Capped to the
+    CONTEXT_TITLES_MAX most recent entries — see that constant's comment;
+    this is the function it was written for, since the ledger's 365-day
+    window is the one most likely to accumulate an unbounded count over
+    the life of the project."""
     bucket_key = "by_location" if context_type == "local" else "by_parent"
     events = ledger.get(bucket_key, {}).get(group_label, [])
     cutoff = time.time() - max_age_days * 86400
-    out = []
+    candidates = []
     for e in events:
         recorded_at = e.get("recorded_at", "")
         try:
@@ -816,6 +840,10 @@ def _ledger_recorded_context(ledger, context_type, group_label, max_age_days=LED
             ts = 0
         if ts <= cutoff or not e.get("title"):
             continue
+        candidates.append((ts, e))
+    candidates.sort(key=lambda pair: pair[0], reverse=True)
+    out = []
+    for _, e in candidates[:CONTEXT_TITLES_MAX]:
         analysis = e.get("analysis", "")
         out.append(f"{e['title']} — {analysis}" if analysis else e["title"])
     return out
@@ -1011,9 +1039,34 @@ _JUNK_HEADLINE_PATTERNS = [
     ), "sell-side rating action"),
     (re.compile(r'\bprice\s+target\s+(raised|cut|lowered|increased|hiked)\b', re.IGNORECASE),
      "sell-side price-target action"),
+    # Added 2026-10-22 (cost-reduction pass #2, prompted by the CoreWeave
+    # noise complaint): the existing price-target pattern above only
+    # catches "price target raised/cut/..." word order. Real headlines
+    # just as often put the verb first — "Analyst Raises CoreWeave Price
+    # Target to $150" — which that pattern never matched.
+    (re.compile(r'\b(raises?|cuts?|lowers?|hikes?|boosts?|trims?|sets?)\b.{0,30}?\bprice\s+target\b',
+                re.IGNORECASE),
+     "sell-side price-target action (verb-first word order)"),
     (re.compile(r'^\s*why\s+(did|is|are|could|would|should)\b.{0,80}?\b(stock|shares?)\b', re.IGNORECASE),
      '"why did/is ... stock" price-action framing'),
     (re.compile(r'\bbuy,?\s+hold\b', re.IGNORECASE), '"buy, hold, or sell/bail" valuation listicle'),
+    # Added 2026-10-22: plain declarative stock-price-move headlines
+    # ("CoreWeave stock jumps 5% after...", "Shares of CleanSpark surge
+    # following...") — same underlying pattern the "why ... stock" rule
+    # above already catches for the question-framed version, but a flat
+    # statement never matched it. This is the single most common shape
+    # of noise for the project's public-ticker parents (CRWV, CLSK, WULF,
+    # CORZ, APLD, CIFR, GLXY — see PUBLIC_TICKER_OVERRIDE) generated by
+    # their own fetch_corporate_news/fetch_raw_ticker_news searches, which
+    # have no anchor-term requirement to filter on before this.
+    (re.compile(
+        r'\b(stock|shares?)\b(?:\s+\S+){0,4}?\s+'
+        r'(jumps?|jumped|soars?|soared|surges?|surged|plunges?|plunged|falls?|fell|'
+        r'drops?|dropped|sinks?|sank|sunk|rallies|rallied|rises?|rose|climbs?|climbed|'
+        r'slides?|slid|slumps?|slumped|tumbles?|tumbled|gains?|gained)\b',
+        re.IGNORECASE,
+    ), "stock price-move headline"),
+    (re.compile(r'\bstocks?\s+to\s+watch\b', re.IGNORECASE), '"stocks to watch" listicle'),
 ]
 
 

@@ -593,6 +593,96 @@ than an oversight, that's an accepted cost — revisit
 `CORPORATE_SEARCH_OVERRIDES["CoreWeave"]`'s term list if a real miss like
 that turns up.
 
+## Cost-reduction pass #2: the junk-headline pre-filter (2026-10-22)
+
+`_JUNK_HEADLINE_PATTERNS`/`_junk_headline_reason` (see item 7 above)
+already caught mechanically-detectable non-primary headline shapes
+(opinion labels, sell-side rating actions) BEFORE spending an LLM call —
+same safety profile as everything else here: a pattern match routes to
+the review digest (`broad_relevant=True`), never the main alert, and
+never silently drops anything, so a wrong match is a human-visible
+"huh, that shouldn't have been filtered" in the review digest rather than
+a disappearing article.
+
+Two gaps in that list were the most common shape of noise CoreWeave (and
+the other 6 public-ticker parents — `CRWV`, `CLSK`, `WULF`, `CORZ`,
+`APLD`, `CIFR`, `GLXY`, see `PUBLIC_TICKER_OVERRIDE`) generates via their
+own unanchored corporate/ticker searches:
+
+- **Plain declarative stock-price-move headlines** ("CoreWeave stock
+  jumps 5% after earnings," "Shares of CleanSpark surge following...").
+  The existing pattern only caught the question-framed version ("Why is
+  CoreWeave stock down today?") — a flat statement never matched it,
+  even though it's the exact same non-primary, price-reaction content
+  the question-framed rule already exists to catch.
+- **Verb-first sell-side price-target language** ("Analyst Raises
+  CoreWeave Price Target to $150"). The existing pattern only matched
+  "price target raised/cut/..." word order; real headlines just as often
+  put the verb first.
+- **"Stocks to watch" listicles** — named explicitly in the system
+  prompt's own criterion 3 as a non-primary pattern, but never added to
+  the mechanical pre-filter list.
+
+This is free (a regex check costs nothing, unlike an LLM call) and
+applies project-wide to every public-ticker parent at once, not just
+CoreWeave — a second, complementary lever to the CoreWeave-specific
+search tightening above, catching the same kind of noise for whichever
+of the other 6 tickers generates it too.
+
+**Worth considering next, not yet done**: the same `CORPORATE_SEARCH_
+OVERRIDES` treatment CoreWeave got (requiring a credit-specific term
+instead of a bare company-name default) could apply to some of the other
+6 public tickers — but how heavily-covered each one actually is varies a
+lot (CoreWeave's media volume isn't comparable to, say, Cipher Mining's),
+so this is a per-name precision/recall call rather than a blanket one,
+worth doing only for whichever of them turn out to generate real noise
+once there's log evidence to look at, not pre-emptively. Also worth
+knowing: Anthropic's Batch API gives a 50% discount on both input and
+output tokens, but doesn't guarantee fast turnaround (no SLA beyond
+"within 24h") — not a fit for an hourly, timeliness-driven alert system,
+so this wasn't pursued here.
+
+## Cost-reduction pass #3: capping the context blocks (2026-10-22)
+
+Prompted by a follow-up question about reducing API *calls* specifically.
+Worth being precise about the actual billing mechanics first: Anthropic
+(and Grok/GPT) bill purely by token count — there's no flat per-request
+fee — so "fewer calls" only saves money to the extent it removes
+duplicate/redundant TOKENS, not just by shrinking a request count on an
+invoice. That reframing is what led to this fix, which is a real,
+unbounded, growing token source that call-count alone wouldn't have
+caught:
+
+`_recent_alerted_context` (21-day "already sent" titles) and
+`_ledger_recorded_context` (365-day "on record" titles — see
+`LEDGER_CONTEXT_LOOKBACK_DAYS`) were both bounded only by AGE, not COUNT.
+For a genuinely newsy bond group, the ledger's year-long window in
+particular could accumulate dozens to hundreds of entries over the life
+of the project — and unlike the system prompt, this context block lives
+in the per-call `user_prompt`, which is NOT cacheable (it's different on
+every call), so every single one of those titles is full-base-rate input
+tokens, paid again on literally every relevance check for that group,
+forever, growing without bound as the project ages. Capped both to the
+`CONTEXT_TITLES_MAX` (25) most recent entries — sorted newest-first
+before truncating, since a recent near-duplicate is far more likely to
+be what a new candidate is re-reporting than something from 300 days
+ago. This is still a new-ish problem (the ledger only started
+accumulating history on 2026-10-02), but it would have become a real,
+silently-growing cost center within a few months if left uncapped.
+
+**On "bunching calls together"**: given there's no per-call fee, merging
+the separate per-parent/per-location relevance-check calls into fewer,
+larger ones mainly saves the (now-cheap, cached) system-prompt re-read
+per extra call and a little fixed JSON-response overhead — real, but
+small compared to the model switch, caching, and cross-model changes
+already shipped. It's a legitimate idea and implementable (the prompt's
+`_bond_detail_lines` already supports multiple tickers in one call), but
+the context-cap fix above was the actual concrete, uncapped-growth
+problem hiding behind the "calls" framing — worth confirming the
+already-shipped model/caching/cross-model changes have actually shown up
+in a bill yet before taking on a bigger restructure for what's likely a
+smaller marginal win.
+
 9. **YouTube — local TV + video search (added 2026-09-09, promoted to the
    main alert 2026-09-16)** — two more candidate sources, local-site-level
    only (not corporate; see below for why), feeding the exact same Claude

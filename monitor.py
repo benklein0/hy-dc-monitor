@@ -2077,8 +2077,14 @@ OPENAI_API_URL = "https://api.openai.com/v1/chat/completions"
 # Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
 # xAI: https://docs.x.ai/docs/models (Grok 4.1 Fast non-reasoning)
 # OpenAI: https://developers.openai.com/api/docs/pricing (gpt-5-mini)
+#
+# IMPORTANT: this must match whatever ANTHROPIC_MODEL actually resolves to.
+# Bug found 2026-10-22: this was left at Haiku 4.5's rate ($1.00/$5.00)
+# after ANTHROPIC_MODEL's default was switched to Haiku 5.5 ($0.10/$0.50),
+# so the run-end cost log was silently overstating Anthropic spend by
+# ~10x. Haiku 5.5 pricing: https://platform.claude.com/docs/en/about-claude/pricing
 _MODEL_PRICING = {
-    "anthropic": (1.00, 5.00),
+    "anthropic": (0.10, 0.50),
     "xai": (0.20, 0.50),
     "openai": (0.25, 2.00),
 }

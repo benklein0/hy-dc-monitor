@@ -2106,11 +2106,15 @@ ANTHROPIC_CACHE_READ_MULTIPLIER = 0.10
 # _call_claude) — they stay 0 for xai/openai, which just contributes
 # nothing extra to their cost line below rather than requiring a separate
 # code path.
-_usage_totals = {
-    provider: {"input_tokens": 0, "output_tokens": 0, "calls": 0,
-               "cache_write_tokens": 0, "cache_read_tokens": 0}
-    for provider in _MODEL_PRICING
-}
+def _empty_usage_totals():
+    return {
+        provider: {"input_tokens": 0, "output_tokens": 0, "calls": 0,
+                   "cache_write_tokens": 0, "cache_read_tokens": 0}
+        for provider in _MODEL_PRICING
+    }
+
+
+_usage_totals = _empty_usage_totals()
 
 
 # Models that support adaptive "thinking" + the output_config.effort knob,
@@ -2638,14 +2642,31 @@ def cross_model_disagreement_report(group_label, tickers, entries, context_type,
 
 
 def main():
-    for provider in _usage_totals:
-        _usage_totals[provider] = {"input_tokens": 0, "output_tokens": 0, "calls": 0}
+    # Reset via the same factory as the module-level definition. Bug fixed
+    # 2026-10-26: this used to rebuild each provider's dict by hand without
+    # the cache_write_tokens/cache_read_tokens keys added in the 2026-10-21
+    # caching pass, so every _call_claude raised KeyError right after a
+    # successful (billed) API call — every candidate failed open to the
+    # review digest and nothing reached the main alert for 2026-10-23
+    # through 2026-10-26.
+    _usage_totals.clear()
+    _usage_totals.update(_empty_usage_totals())
 
     print(f"[{datetime.now(timezone.utc).isoformat()}] Starting run: "
           f"{len(PARENT_GROUPS)} corporate + {len(LOCATION_GROUPS)} local queries "
           f"(plus site-specific + curated feeds per location, "
           f"local TV YouTube RSS{' + YouTube search' if YOUTUBE_API_KEY else ''})")
     seen = load_seen()
+    # Articles are marked seen BEFORE assessment (see _dedupe_fresh), so a
+    # failed assessment would otherwise never be retried. Drop those entries
+    # so they get re-fetched and assessed properly next time they turn up
+    # (still subject to MAX_ARTICLE_AGE_DAYS).
+    unassessed = [k for k, v in seen.items()
+                  if str(v.get("analysis", "")).startswith(("(unassessed", "(no verdict returned"))]
+    for k in unassessed:
+        del seen[k]
+    if unassessed:
+        print(f"  [retry] dropped {len(unassessed)} previously-unassessed item(s) from seen so they get re-assessed")
     ledger = load_ledger()
     seen_titles = {
         _normalize_title(v["title"])

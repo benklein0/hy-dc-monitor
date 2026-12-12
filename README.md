@@ -4,6 +4,58 @@ Hourly news check across your tracked HY datacenter bonds — both
 **corporate-level** news and **local/site-level** news (the specific
 city/county where each deal's collateral sits). Runs as a Railway Cron Job.
 
+## Sectors (added 2026-12-12)
+
+One codebase, one sector per run. `SECTOR` picks which universe a run
+monitors; everything about *what* is tracked lives in `sectors/<name>.py`,
+and everything about *how* (fetching, dedup, Claude scoring, email, ledger)
+is shared in `monitor.py`, so a fix lands in every sector at once.
+
+| `SECTOR` | Config | Universe |
+|---|---|---|
+| `datacenter` (default) | `sectors/datacenter.py` | The HY datacenter bonds below |
+| `midstream` | `sectors/midstream.py` | AM, FGPR, GEL, GLP, HESM, KNTK, LNG, NFE, NGL, VG |
+
+**Running a second sector on Railway:** add a second cron service from the
+same repo, set `SECTOR=midstream` plus its own `ALERT_EMAIL_TO` /
+`REVIEW_EMAIL_TO`, and give it its own volume (or a distinct
+`SEEN_FILE_PATH`). Non-default sectors get suffixed state files
+(`seen_articles_midstream.json`, `credit_ledger_midstream.json`), so two
+sectors can never mix dedup or ledger state even on a shared volume. The
+datacenter sector keeps its original file names, so the existing service
+needs no change.
+
+**Adding a sector:** copy `sectors/midstream.py`, edit it, and set
+`SECTOR=<name>`. `sectors/__init__.py` lists which names are required and
+which are optional (with defaults), and fails loudly at startup if a
+required one is missing.
+
+**Midstream specifics:**
+- "Locations" are asset footprints (counties/parishes for plants,
+  terminals, gathering systems), not single collateral sites. FGPR and GLP
+  are diffuse distribution businesses with no locations.
+- Corporate searches for AM and HESM also pull in their sponsor-customers
+  (Antero Resources; Chevron in the Bakken), since customer drilling news is
+  often the real credit signal.
+- Coupons and ratings in `BONDS` come from public sources as of 2026-12-12
+  and are marked "verify". Replace them with the actual held lines.
+- Not wired up yet: local-TV YouTube channels (none verified), and the
+  FERC / DOE / PHMSA filing equivalents of the state PUC docket layer. The
+  North Dakota PSC search is reused for Hess.
+
+**Cost (midstream):** the scoring rubric is ~1.9k tokens against the
+datacenter sector's ~4.2k, and it gets the same prompt caching and
+batching. The ungated bare-location search is off for every midstream
+location: a live dry run found it produced 15 of 37 candidates, all noise
+(school sports, obituaries, election results, automated earthquake
+reports). With it off, a cold-start run sent 15 candidates in 8 Claude
+calls; steady-state hourly runs only score what's new. The same pass added
+quote-page / 13F-holdings / earthquake-feed sources and headline patterns to
+the shared free pre-filters, which also trims datacenter spend slightly.
+Each sector's run log prints its own cost line, tagged with `sector=`.
+Watch Resend's free tier (3,000 emails/month) if both services share one
+Resend account.
+
 ## Why the local-news layer matters
 
 Permitting, rezoning, tax abatement votes, substation/interconnection

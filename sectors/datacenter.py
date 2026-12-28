@@ -244,6 +244,19 @@ BONDS = {
         "tenant": "CoreWeave",
         "lease": "unconfirmed — verify against the OM",
     },
+    # Added 2026-12-28. Ticker, coupon and maturity per the user; issuer,
+    # guarantors (Justified DataPower LLC, Raylan Data LLC), tenant and
+    # Google backstop from TeraWulf's Nov/Dec 2026 8-Ks, not the OM. Google
+    # backstops certain Anthropic LEASE obligations, not the notes, and only
+    # once the last data hall under each lease has commenced.
+    "RAYLAN": {
+        "name": "TeraWulf - Raylan Finance LLC (Justified Data Campus)",
+        "parent": "TeraWulf",
+        "locations": ["Hawesville, Kentucky"],
+        "coupon_maturity": "10.25% Sec. Notes due 12/15/31",
+        "tenant": "Anthropic (Google backstop of certain lease obligations, effective only after the last data hall under each lease commences; Google does not guarantee the notes)",
+        "lease": "20yr w/ extension option, three buildings, ~401MW critical IT; under construction, rent starts on delivery (phased late 2027 to 2028); net/gross classification unconfirmed — verify against the OM",
+    },
 }
 
 # Some parent labels above are my own descriptive shorthand, not names that
@@ -350,6 +363,14 @@ SITE_KEYWORDS = {
     # coverage of the Chesterfield, VA project.
     "Sandersville, Georgia": ["Washington County Georgia", "Washington EMC"],
     "Chesterfield, Virginia": ["Meadowville Technology Park", "Chirisa"],
+    # Added 2026-12-28 (RAYLAN). Big Rivers (wholesale) and Kenergy (retail)
+    # are the co-ops on the 482MW service agreement the Kentucky PSC approved
+    # 2026-08-21. "Century Aluminum" (the site's former owner) is left out on
+    # purpose: it still runs other smelters, so the name is mostly noise.
+    "Hawesville, Kentucky": [
+        "Justified Data", "Justified DataPower", "Raylan Data", "Raylan Finance",
+        "Hancock County Kentucky", "Big Rivers Electric", "Kenergy",
+    ],
 }
 
 # ---------------------------------------------------------------------------
@@ -443,6 +464,9 @@ LOCAL_TV_CHANNELS = {
     # and its real channel_id before filling these in.
     "Sandersville, Georgia": [],
     "Chesterfield, Virginia": [],
+    # KNOWN GAP (added 2026-12-28 with RAYLAN) — likely the Evansville, IN
+    # DMA (WFIE/WEHT); confirm the station and its channel_id first.
+    "Hawesville, Kentucky": [],
 }
 
 # Additional curated feeds beyond Nevada Independent, mostly nonprofit
@@ -512,6 +536,11 @@ CURATED_FEEDS.update({
         {"feed_url": "https://capitolnewsillinois.com/feed/",
          "match_terms": ["data center", "chicago", "edged compute", "comed"]},
     ],
+    "Hawesville, Kentucky": [
+        {"feed_url": "https://kentuckylantern.com/feed/",
+         "match_terms": ["data center", "hawesville", "hancock county", "terawulf",
+                         "justified data", "big rivers", "kenergy"]},
+    ],
 })
 
 # Local-news queries are narrowed with these keywords so a location like
@@ -563,6 +592,7 @@ TENANT_KEYWORDS = {
     "Okmulgee, Oklahoma": ["Fluidstack", "Public Service Company of Oklahoma", "SPP"],
     "Sandersville, Georgia": ["Meta", "Anviran"],
     "Chesterfield, Virginia": ["CoreWeave", "PJM Dominion"],
+    "Hawesville, Kentucky": ["Anthropic", "Google", "MISO"],
 }
 
 # Real public equity tickers, for the subset of parents that actually trade
@@ -786,6 +816,8 @@ PUC_DOCKET_SOURCES = {
     # NOT YET IMPLEMENTED for the other 6 tracked states — see the module
     # comment above for exactly what's confirmed vs. still blocked for
     # each (Texas, Indiana, Oklahoma, New York, North Carolina, Virginia).
+    # Kentucky (RAYLAN, added 2026-12-28) is also not implemented: the PSC's
+    # docket system hasn't been checked for a plain-HTTP search yet.
 }
 
 RELEVANCE_SYSTEM_PROMPT = """You are a high-yield credit analyst screening news for a datacenter bond monitoring system.
@@ -805,9 +837,9 @@ METRO-WIDE INCIDENTS: a story about a metro-area-wide event (a storm-related pow
 
 METRO-WIDE GENERAL DEVELOPMENT, CIVIC, AND REAL-ESTATE NEWS (added 2026-10-02 after a traffic audit on EDGCOM's Atlanta site found Claude marking items like a regional trail/greenway completion, a public-art monument installation, and an unrelated $10M+ residential estate sale as on_topic AND market_moving via reasoning like "relevant to the site's competitive/collateral context" — vague enough to rationalize almost anything happening anywhere in a large metro): for a site in a large city or metro area, on_topic requires the article's actual subject to be this site, this tenant, or a process/decision body with direct authority over this site (its specific permitting, utility, zoning, or tax-abatement case) — NOT a general-interest civic, cultural, infrastructure, or real-estate story that merely happens to occur somewhere in the same metro. A regional trail/park/Beltline-type project completing a segment, a public art installation, a human-interest or charity story, or a real estate sale/listing for a DIFFERENT property are not on_topic just because they're geographically in the same city and an article can be made to sound credit-relevant with enough hedge-free-sounding but ultimately generic language ("directly relevant to [X]'s competitive/collateral context," "signals continued market activity"). If you find yourself writing "context," "environment," "landscape," or "signals activity" to justify market_moving without naming the actual mechanism connecting THIS specific event to THIS site's permitting, utility, lease, or financing — that's the same guessing pattern the CONFIDENCE CHECK rule below already tells you to resolve to false, just dressed up in finance-sounding language instead of a hedge word. Mark on_topic=false for these rather than letting market_moving catch them, consistent with how every other "technically mentions the place but isn't about the site" pattern in this prompt is handled.
 
-CRITICAL — SITE-MATCHING FOR MULTI-SITE SPONSORS: some corporate parents sponsor multiple separate project-finance bonds secured by DIFFERENT physical sites (e.g. TeraWulf's WULF notes are secured by its Barker, NY site; its FLASHC notes by a different Abernathy, TX site — a news story about a third TeraWulf site, e.g. one in Hancock County, KY, is about neither). Each bond's "Site location(s)" is given in the bond detail above. If a CORPORATE-context article describes a development at a specific site, check whether that site matches the site(s) listed for the ticker(s) in this group:
+CRITICAL — SITE-MATCHING FOR MULTI-SITE SPONSORS: some corporate parents sponsor multiple separate project-finance bonds secured by DIFFERENT physical sites (e.g. TeraWulf's WULF notes are secured by its Barker, NY site; its FLASHC notes by a different Abernathy, TX site; its RAYLAN notes by the Justified Data Campus in Hawesville, Hancock County, KY — a news story about one of these sites is about that bond only, and a story about any other TeraWulf site is about none of them). Each bond's "Site location(s)" is given in the bond detail above. If a CORPORATE-context article describes a development at a specific site, check whether that site matches the site(s) listed for the ticker(s) in this group:
 - If the site matches (or the article is genuinely company-wide — overall earnings, corporate-level financing, executive changes, litigation against the parent entity itself, credit ratings on the parent) — proceed with the normal market_moving assessment.
-- If the site does NOT match — it's a different, untracked site under the same sponsor — do not treat it as market_moving for this bond's specific collateral. Say so explicitly in the analysis (e.g. "this is TeraWulf's Hancock, KY site, not WULF's Barker, NY or FLASHC's Abernathy, TX sites — no direct collateral impact"), and only mark it relevant if you're treating it purely as weak, general sponsor-level context (which should still generally be market_moving=false unless the scale is large enough to plausibly affect the sponsor's overall ability to support all its project subsidiaries).
+- If the site does NOT match — it's a different, untracked site under the same sponsor — do not treat it as market_moving for this bond's specific collateral. Say so explicitly in the analysis (e.g. "this is a different TeraWulf site, not WULF's Barker, NY, FLASHC's Abernathy, TX or RAYLAN's Hawesville, KY sites — no direct collateral impact"), and only mark it relevant if you're treating it purely as weak, general sponsor-level context (which should still generally be market_moving=false unless the scale is large enough to plausibly affect the sponsor's overall ability to support all its project subsidiaries).
 - Note: some tickers (e.g. CORZ) are themselves secured across multiple listed sites — for those, news about any of that ticker's own listed sites is legitimately relevant to that same bond; the mismatch case is specifically about a site that isn't listed for ANY ticker in this group at all.
 3. "primary_incremental": Is this primary, incremental reporting — an actual new fact or development — rather than derivative commentary or a rehash? Mark false for: stock technical-analysis or macro-driven equity price commentary ("why X stock moved today", chart/momentum pieces, "stocks to watch" listicles, or pieces attributing stock price moves — for one name or several named together — to macro conditions like interest rates, Treasury yields, or broad risk sentiment, without reporting a company-specific new fact) — these are equity-market commentary reacting to price action or macro conditions, not primary news about a specific issuer's operations, financing terms, or credit profile, even when they name the specific tickers and cite real numbers; opinion/recap/"explainer" pieces restating previously reported facts; aggregator/wire rehashes with no new information beyond a prior article; sector-wide opinion/analysis pieces (op-eds, "state of the industry" pieces) that use a tenant as an illustrative example rather than reporting a new fact about that specific issuer; and sell-side analyst rating/price-target actions ("X maintains Buy rating, raises price target to $Y", coverage initiations, rating changes) — these reflect one analyst's valuation opinion, not a new fact about the issuer's operations, financing, or credit profile, regardless of which outlet reports it.
 

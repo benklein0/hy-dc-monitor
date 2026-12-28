@@ -89,6 +89,7 @@ frequently the more decision-relevant signal.
 | ZENARC | Zenith Arc LLC | Zenith Arc | Okmulgee, OK |
 | CLSPRK | Cleanspark - CSDC Finance I LLC | CleanSpark | Sandersville, GA |
 | DDRIVE | DDC 01 Propco LLC (Digital Drive) | Chirisa Technology Parks | Chesterfield, VA |
+| RAYLAN | TeraWulf - Raylan Finance LLC (Justified Data Campus) | TeraWulf | Hawesville, KY |
 
 To add/remove bonds or fix a location, edit the `BONDS` dict at the top of
 `monitor.py`. `ZENARC` is a placeholder ticker (no real bond ticker is
@@ -354,8 +355,8 @@ Three layers of search, all feeding into a "Local / Site News" section:
      different sites, and a corporate-level news search can surface a
      story about an untracked sibling site under the same parent — e.g.
      a "TeraWulf" search once returned a story about a Hancock County,
-     KY project, which is neither WULF's Barker, NY site nor FLASHC's
-     Abernathy, TX site. Each ticker's actual site location (from
+     KY project, which was neither WULF's Barker, NY site nor FLASHC's
+     Abernathy, TX site (that site has since been added as RAYLAN). Each ticker's actual site location (from
      `BONDS`) is included in the prompt precisely so Claude can catch
      this and mark it not market-moving for that specific bond's
      collateral, rather than assuming any news about the parent company

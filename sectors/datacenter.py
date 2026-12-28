@@ -244,7 +244,8 @@ BONDS = {
         "tenant": "CoreWeave",
         "lease": "unconfirmed — verify against the OM",
     },
-    # Added 2026-12-28. Ticker, coupon and maturity per the user; issuer,
+    # Added 2026-12-28. Ticker, coupon, maturity and modified-gross lease
+    # type per the user; issuer,
     # guarantors (Justified DataPower LLC, Raylan Data LLC), tenant and
     # Google backstop from TeraWulf's Nov/Dec 2026 8-Ks, not the OM. Google
     # backstops certain Anthropic LEASE obligations, not the notes, and only
@@ -255,7 +256,7 @@ BONDS = {
         "locations": ["Hawesville, Kentucky"],
         "coupon_maturity": "10.25% Sec. Notes due 12/15/31",
         "tenant": "Anthropic (Google backstop of certain lease obligations, effective only after the last data hall under each lease commences; Google does not guarantee the notes)",
-        "lease": "20yr w/ extension option, three buildings, ~401MW critical IT; under construction, rent starts on delivery (phased late 2027 to 2028); net/gross classification unconfirmed — verify against the OM",
+        "lease": "Modified Gross, 20yr w/ extension option, three buildings, ~401MW critical IT; under construction, rent starts on delivery (phased late 2027 to 2028)",
     },
 }
 
